@@ -1,6 +1,7 @@
 import React, { useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { ArrowLeft, Bell } from "lucide-react";
+import { toast } from "sonner";
 import { MobileDrawerMenu } from "./MobileDrawerMenu";
 import { MobileBottomNav } from "./MobileBottomNav";
 import { DesktopSidebar } from "./DesktopSidebar";
@@ -47,41 +48,73 @@ export function MobileLayout({
   React.useEffect(() => {
     if (!getAuthToken()) {
       setUnreadNotifs(0);
+      (window as any).__notifsInitialized = false;
+      (window as any).__seenNotifIds?.clear?.();
       return;
     }
-    const fetchCount = () => {
+
+    const seen: Set<string> = ((window as any).__seenNotifIds ||= new Set<string>());
+    const notifyUser = (notif: any) => {
+      const id = String(notif.id || "");
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      const isMsg = notif.type === "message" || notif.type === "unread_message" || notif.type === "response";
+      toast.info(notif.title || "New Notification", {
+        description: notif.description || notif.message || undefined,
+        action: {
+          label: "View",
+          onClick: () => navigate(isMsg ? "/messages" : "/notifications"),
+        },
+      });
+    };
+
+    const fetchCount = (isInitial = false) => {
       notificationsApiService
         .getNotifications()
         .then((res: any[]) => {
           if (Array.isArray(res)) {
-            const unread = res.filter((n: any) => !n.read && !n.is_read).length;
-            setUnreadNotifs(unread);
+            const unreadItems = res.filter((n: any) => !n.read && !n.is_read);
+            setUnreadNotifs(unreadItems.length);
+            if (isInitial && !(window as any).__notifsInitialized) {
+              unreadItems.forEach((n: any) => seen.add(String(n.id)));
+              (window as any).__notifsInitialized = true;
+            } else {
+              unreadItems.forEach((n: any) => notifyUser(n));
+            }
           }
         })
         .catch(() => {});
     };
-    fetchCount();
-    const interval = setInterval(fetchCount, 6000);
-    window.addEventListener("kiloneed-notifications-updated", fetchCount);
+
+    fetchCount(true);
+    const interval = setInterval(() => fetchCount(false), 5000);
+    const handleRefresh = () => fetchCount(false);
+    window.addEventListener("kiloneed-notifications-updated", handleRefresh);
 
     const echo = getEcho();
     let channel: any = null;
     if (echo) {
       channel = echo.channel("chat-global");
-      channel.listen(".message.sent", () => {
-        fetchCount();
+      channel.listen(".message.sent", (e: any) => {
+        const currentId = localStorage.getItem("kiloneed_user_id");
+        const msg = e?.message;
+        if (msg && currentId && String(msg.sender_id) !== String(currentId)) {
+          fetchCount(false);
+        }
       });
       channel.listen(".notification.created", (e: any) => {
         const currentId = localStorage.getItem("kiloneed_user_id");
-        if (e?.notification && currentId && String(e.notification.user_id) === String(currentId)) {
-          fetchCount();
+        const notif = e?.notification;
+        if (notif && currentId && String(notif.user_id) === String(currentId)) {
+          notifyUser(notif);
+          fetchCount(false);
         }
       });
     }
 
     return () => {
       clearInterval(interval);
-      window.removeEventListener("kiloneed-notifications-updated", fetchCount);
+      window.removeEventListener("kiloneed-notifications-updated", handleRefresh);
       if (channel) {
         channel.stopListening(".message.sent");
         channel.stopListening(".notification.created");
