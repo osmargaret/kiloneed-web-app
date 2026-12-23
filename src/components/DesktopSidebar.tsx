@@ -22,6 +22,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { initDeviceNotifications, showDeviceNotification } from "@/services/deviceNotifications";
 import {
   getAuthToken,
   clearAuthToken,
@@ -87,6 +88,7 @@ export function DesktopSidebar() {
         .catch(() => {});
     };
 
+    initDeviceNotifications();
     fetchAllCounts();
     const iv = setInterval(() => {
       if (!document.hidden) fetchAllCounts();
@@ -109,8 +111,15 @@ export function DesktopSidebar() {
           const seen: Set<string> = ((window as any).__seenNotifIds ||= new Set());
           if (!seen.has(String(notif.id))) {
             seen.add(String(notif.id));
+            const isMsg = notif.type === "message" || notif.type === "unread_message" || notif.type === "response";
             toast.info(notif.title || "New Notification", {
               description: notif.description || undefined,
+            });
+            showDeviceNotification({
+              id: Number(notif.id) || undefined,
+              title: notif.title || "Kiloneed",
+              body: notif.description || notif.message || "You have a new alert",
+              route: isMsg ? "/messages" : "/notifications",
             });
           }
         }

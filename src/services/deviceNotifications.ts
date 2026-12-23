@@ -1,4 +1,16 @@
 let permissionRequested = false;
+const recentNotifMap = new Map<string, number>();
+
+export function playNotificationTone() {
+  if (typeof window === "undefined") return;
+  try {
+    const audio = new Audio("/sounds/kiloneed_drop.wav");
+    audio.volume = 0.85;
+    audio.play().catch(() => {});
+  } catch {
+    // ignore autoplay restriction
+  }
+}
 
 export async function initDeviceNotifications(_onTapRoute?: (route: string) => void) {
   if (typeof window !== "undefined" && "Notification" in window && !permissionRequested) {
@@ -15,7 +27,17 @@ export async function showDeviceNotification(opts: {
   body: string;
   route?: string;
 }) {
-  const notifId = opts.id || Math.floor(Date.now() % 2147483000);
+  const dedupeKey = `${opts.title}::${opts.body}`;
+  const now = Date.now();
+  const prevAt = recentNotifMap.get(dedupeKey);
+  if (prevAt && now - prevAt < 8000) {
+    return;
+  }
+  recentNotifMap.set(dedupeKey, now);
+
+  playNotificationTone();
+
+  const notifId = opts.id || Math.floor(now % 2147483000);
   const route = opts.route || "/messages";
 
   if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
