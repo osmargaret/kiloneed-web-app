@@ -102,8 +102,23 @@ export default function Marketplace() {
   const userSubscription = (localStorage.getItem("kiloneed_subscription") || "Premium").toLowerCase();
   const isPremium = userSubscription === "premium" || userSubscription === "enterprise";
 
-  // Base state
-  const [products, setProducts] = useState<Product[]>([]);
+  // Base state (instant cache hydration for fast loading)
+  const [products, setProducts] = useState<Product[]>(() => {
+    try {
+      const raw = localStorage.getItem("kiloneed_products_cache");
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [loadingProducts, setLoadingProducts] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem("kiloneed_products_cache");
+      return !(raw && JSON.parse(raw).length > 0);
+    } catch {
+      return true;
+    }
+  });
   const [search, setSearch] = useState("");
   const [view, setView] = useState<"grid" | "list">("grid");
   const [showFiltersSheet, setShowFiltersSheet] = useState(false);
@@ -243,14 +258,35 @@ export default function Marketplace() {
   const navigate = useNavigate();
 
   useEffect(() => {
+    const onHwBack = (e: Event) => {
+      if (selectedProduct) {
+        e.preventDefault();
+        setSelectedProduct(null);
+      } else if (showListDialog) {
+        e.preventDefault();
+        setShowListDialog(false);
+      } else if (showFiltersSheet) {
+        e.preventDefault();
+        setShowFiltersSheet(false);
+      }
+    };
+    window.addEventListener("kiloneed-hardware-back", onHwBack);
+    return () => window.removeEventListener("kiloneed-hardware-back", onHwBack);
+  }, [selectedProduct, showListDialog, showFiltersSheet]);
+
+  useEffect(() => {
     productsApiService
       .getProducts()
       .then((remoteProducts) => {
         if (Array.isArray(remoteProducts)) {
           setProducts(remoteProducts);
+          try {
+            localStorage.setItem("kiloneed_products_cache", JSON.stringify(remoteProducts));
+          } catch {}
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setLoadingProducts(false));
   }, []);
 
   useEffect(() => {
@@ -1033,7 +1069,14 @@ export default function Marketplace() {
           </p>
         )}
 
-        {filtered.length === 0 && (
+        {loadingProducts && filtered.length === 0 && (
+          <div className="flex flex-col items-center justify-center py-16 gap-3">
+            <Loader2 className="h-7 w-7 animate-spin text-primary" />
+            <p className="text-xs text-muted-foreground">Loading...</p>
+          </div>
+        )}
+
+        {!loadingProducts && filtered.length === 0 && (
           <div className="text-center py-16 px-4 space-y-3">
             <div className="w-16 h-16 rounded-full bg-muted/60 flex items-center justify-center mx-auto text-muted-foreground">
               <ShoppingCart className="h-8 w-8" />
@@ -2048,7 +2091,7 @@ export default function Marketplace() {
                 </div>
                 {isUploadingImage && (
                   <div className="absolute inset-0 bg-background/80 flex items-center justify-center text-xs font-semibold text-primary gap-1.5">
-                    <Loader2 className="h-4 w-4 animate-spin" /> Uploading to server...
+                    <Loader2 className="h-4 w-4 animate-spin" /> Uploading...
                   </div>
                 )}
               </div>

@@ -88,7 +88,9 @@ export function DesktopSidebar() {
     };
 
     fetchAllCounts();
-    const iv = setInterval(fetchAllCounts, 5000);
+    const iv = setInterval(() => {
+      if (!document.hidden) fetchAllCounts();
+    }, 15000);
     window.addEventListener("kiloneed-notifications-updated", fetchAllCounts);
 
     // Pusher Echo Real-Time Listener
