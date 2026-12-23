@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { getAuthToken } from "@/services/apiClient";
 
 const Landing = () => {
   const navigate = useNavigate();
@@ -23,13 +24,15 @@ const Landing = () => {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
 
   useEffect(() => {
-    const t = setTimeout(() => setLoaded(true), 100);
-    const token = localStorage.getItem("kiloneed_token");
+    const token = getAuthToken();
     if (token) {
       setIsLoggedIn(true);
+      navigate("/feed", { replace: true });
+      return;
     }
+    const t = setTimeout(() => setLoaded(true), 100);
     return () => clearTimeout(t);
-  }, []);
+  }, [navigate]);
 
   return (
     <div className="min-h-screen w-full bg-[#04060d] text-white relative overflow-x-hidden flex flex-col justify-between selection:bg-primary selection:text-white">
